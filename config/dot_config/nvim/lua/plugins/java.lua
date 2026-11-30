@@ -143,7 +143,8 @@ return {
                 -- Vendored from google/styleguide@505ba68 (removed upstream in 355ad72), changed:
                 -- lines wrap at 120 (IntelliJ's default) and wraps already in the code are kept
                 -- (join_wrapped_lines, join_lines_in_comments = false), so saving a teammate's
-                -- file doesn't rewrap all of it
+                -- file doesn't rewrap all of it; runs of empty lines become one
+                -- (number_of_empty_lines_to_preserve = 1)
                 url = vim.fn.stdpath("config") .. "/java/eclipse-java-google-style.xml",
                 profile = "GoogleStyle",
               },
