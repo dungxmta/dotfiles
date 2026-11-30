@@ -87,10 +87,6 @@ vim.api.nvim_create_autocmd("FileType", {
 
 return {
   {
-    "mason-org/mason.nvim",
-    opts = { ensure_installed = { "google-java-format" } },
-  },
-  {
     "mfussenegger/nvim-jdtls",
     opts = {
       jdtls = function(opts)
@@ -144,7 +140,10 @@ return {
               enabled = true,
               settings = {
                 -- Use Google Java style guidelines for formatting
-                -- Vendored from google/styleguide@505ba68 (removed upstream in 355ad72)
+                -- Vendored from google/styleguide@505ba68 (removed upstream in 355ad72), changed:
+                -- lines wrap at 120 (IntelliJ's default) and wraps already in the code are kept
+                -- (join_wrapped_lines, join_lines_in_comments = false), so saving a teammate's
+                -- file doesn't rewrap all of it
                 url = vim.fn.stdpath("config") .. "/java/eclipse-java-google-style.xml",
                 profile = "GoogleStyle",
               },
