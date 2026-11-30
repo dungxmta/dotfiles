@@ -45,6 +45,35 @@ _dot_index() {
   [[ $1 == -q ]] || print -r -- "ok  ${_DOT_INDEX/#$HOME/~}: $#accts accounts, $#files managed files, $#names upgrade names"
 }
 
+# dot lock [save|restore] — nvim plugin versions <-> the repo's lazy-lock.json. Lazy rewrites
+# ~/.config/nvim/lazy-lock.json; chezmoi never copies it back, and a later apply would write
+# the old one over it. Never commits.
+_dot_lock() {
+  local lock=$HOME/.config/nvim/lazy-lock.json src repo
+  (( $+commands[nvim] )) || { print -u2 "dot: nvim not found"; return 1; }
+  src="$(chezmoi source-path "$lock" 2>/dev/null)" || { print -u2 "dot: ${lock/#$HOME/~} isn't managed here"; return 1; }
+  case ${1:-save} in
+    save)
+      print "dot: recording the installed plugin versions (Lazy! install)"
+      nvim --headless "+Lazy! install" +qa || return
+      chezmoi re-add "$lock" || return
+      repo="$(_dot_repo)" || return
+      if [[ -n "$(git -C "$repo" status --porcelain -- "$src")" ]]; then
+        git -C "$repo" --no-pager diff --stat -- "$src"
+        print -r -- "commit it: git -C ${repo/#$HOME/~} commit -m 'nvim: lock plugin versions' ${src#$repo/}"
+      else
+        print "dot: lock unchanged"
+      fi
+      ;;
+    restore)
+      chezmoi apply "$lock" || return
+      print "dot: checking out the locked versions (Lazy! restore)"
+      nvim --headless "+Lazy! restore" +qa
+      ;;
+    *) print -u2 "usage: dot lock [save|restore]"; return 2 ;;
+  esac
+}
+
 # Run a command, then refresh the index quietly; keeps the command's exit status.
 _dot_then_index() {
   "$@"
@@ -90,6 +119,7 @@ dot() {
     push)   repo="$(_dot_repo)" && git -C "$repo" push "$@" ;;
     repo)   repo="$(_dot_repo)" && cd "$repo" ;;
     git)    repo="$(_dot_repo)" && _dot_then_index "$repo/scripts/setup-git.sh" "$@" ;;
+    lock)   _dot_lock "$@" ;;
     index)  _dot_index "$@" ;;
     help|-h|--help)
       cat <<'EOF'
@@ -112,6 +142,9 @@ usage: dot <command>
   git          git accounts: status, then a menu (set up, signing, renew)
   git status   read-only check: ssh, signing keys, this repo's commits
   git ssh      keys in use and old keys; git ssh clean to tidy / delete
+  lock         record the installed nvim plugin versions in the repo's lazy-lock.json
+               (Lazy! install + chezmoi re-add), show the diff; commit it yourself
+  lock restore apply the repo's lazy-lock.json and check those versions out (Lazy! restore)
   index        rebuild the Tab-completion index (accounts, managed files, upgrade
                names); apply, update, sync, tools, upgrade, git and reload-zsh do it too
 EOF

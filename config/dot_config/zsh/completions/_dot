@@ -67,6 +67,7 @@ _dot() {
     'push:push already-committed changes'
     'repo:cd into the dotfiles repo'
     'git:git accounts: status + menu, setup, renew, sign, ssh'
+    'lock:record installed nvim plugin versions (restore: check them out)'
     'index:rebuild this completion index'
     'help:show usage'
   )
@@ -83,7 +84,10 @@ _dot() {
             _files && ret=0
           fi
           ;;
-        sync) (( CURRENT == 2 )) && _values 'tool' git herdr nvim tmux && ret=0 ;;
+        sync) (( CURRENT == 2 )) && _values 'tool' git herdr nvim tmux zsh && ret=0 ;;
+        lock) (( CURRENT == 2 )) && _values 'lock action' \
+          'save[record the installed plugin versions in the repo (default)]' \
+          'restore[apply the repo lock and check those versions out]' && ret=0 ;;
         upgrade)
           if (( $#_dot_upgrade )); then
             _wanted names expl 'upgrade name' compadd -a _dot_upgrade && ret=0
