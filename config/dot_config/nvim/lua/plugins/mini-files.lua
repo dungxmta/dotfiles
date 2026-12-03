@@ -1,6 +1,51 @@
+-- Visibility matched with the Snacks explorer (see snacks-explorer.lua):
+-- g. dotfiles (shown), gi git-ignored (shown), gI the always_hidden list (hidden).
+-- The list wins over g. and gi: only gI brings it back.
+local always_hidden = { [".git"] = true, [".DS_Store"] = true, ["node_modules"] = true }
+local show_hidden, show_ignored, show_listed = true, true, false
+local ignored_cache = {} -- dir -> { [name] = true }, one `git check-ignore` per directory
+
+local function ignored_in(dir)
+  if not ignored_cache[dir] then
+    local set, names = {}, vim.fn.readdir(dir)
+    if #names > 0 then
+      local r = vim
+        .system({ "git", "-C", dir, "check-ignore", "--stdin" }, { stdin = table.concat(names, "\n") .. "\n", text = true })
+        :wait()
+      if r.code == 0 then -- 1 = nothing ignored, 128 = not a git repo
+        for name in r.stdout:gmatch("[^\n]+") do
+          set[name] = true
+        end
+      end
+    end
+    ignored_cache[dir] = set
+  end
+  return ignored_cache[dir]
+end
+
+local function filter(entry)
+  if not show_listed and always_hidden[entry.name] then return false end
+  if not show_hidden and entry.name:sub(1, 1) == "." then return false end
+  if not show_ignored and ignored_in(vim.fs.dirname(entry.path))[entry.name] then return false end
+  return true
+end
+
+local function toggle(which)
+  if which == "hidden" then
+    show_hidden = not show_hidden
+  elseif which == "ignored" then
+    show_ignored = not show_ignored
+  else
+    show_listed = not show_listed
+  end
+  ignored_cache = {}
+  require("mini.files").refresh({ content = { filter = filter } })
+end
+
 return {
   "nvim-mini/mini.files",
   opts = {
+    content = { filter = filter },
     windows = {
       preview = true,
       width_focus = 30,
@@ -35,7 +80,20 @@ return {
             require("mini.files").go_in({ close_on_file = true })
           end
         end, { buffer = ev.data.buf_id, desc = "Go in entry plus" })
+        -- scheduled: LazyVim's mini-files extra maps its own g. (dotfiles only) after this runs
+        local buf = ev.data.buf_id
+        vim.schedule(function()
+          if not vim.api.nvim_buf_is_valid(buf) then return end
+          vim.keymap.set("n", "g.", function() toggle("hidden") end, { buffer = buf, desc = "Toggle dotfiles" })
+          vim.keymap.set("n", "gi", function() toggle("ignored") end, { buffer = buf, desc = "Toggle git-ignored" })
+          vim.keymap.set("n", "gI", function() toggle("listed") end, { buffer = buf, desc = "Toggle .git / node_modules" })
+        end)
       end,
+    })
+    -- Re-read .gitignore each time mini.files opens
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "MiniFilesExplorerOpen",
+      callback = function() ignored_cache = {} end,
     })
     -- Focused window and the ones left of it set the height (their tallest);
     -- every shorter window grows to it, previews included. Taller previews keep their height
