@@ -31,6 +31,31 @@ return {
         end, { buffer = ev.data.buf_id, desc = "Synchronize" })
       end,
     })
+    -- Focused window and the ones left of it set the height (their tallest);
+    -- every shorter window grows to it, previews included. Taller previews keep their height
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "MiniFilesWindowUpdate",
+      callback = function(ev)
+        local state = require("mini.files").get_explorer_state()
+        if not state then return end
+        local focus_path = state.branch[state.depth_focus]
+        local fidx, idx
+        for i, w in ipairs(state.windows) do
+          if w.path == focus_path then fidx = i end
+          if w.win_id == ev.data.win_id then idx = i end
+        end
+        if not (fidx and idx) then return end
+        local tallest = 0
+        for i = 1, fidx do
+          tallest = math.max(tallest, vim.api.nvim_win_get_height(state.windows[i].win_id))
+        end
+        local cfg = vim.api.nvim_win_get_config(ev.data.win_id)
+        if cfg.height < tallest then
+          cfg.height = tallest
+          vim.api.nvim_win_set_config(ev.data.win_id, cfg)
+        end
+      end,
+    })
   end,
   keys = {
     {
