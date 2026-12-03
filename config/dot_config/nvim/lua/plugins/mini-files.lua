@@ -29,6 +29,12 @@ return {
           vim.cmd("stopinsert")
           require("mini.files").synchronize()
         end, { buffer = ev.data.buf_id, desc = "Synchronize" })
+        -- Enter acts like L: go into a folder, or open a file and close mini.files
+        vim.keymap.set("n", "<CR>", function()
+          for _ = 1, vim.v.count1 do
+            require("mini.files").go_in({ close_on_file = true })
+          end
+        end, { buffer = ev.data.buf_id, desc = "Go in entry plus" })
       end,
     })
     -- Focused window and the ones left of it set the height (their tallest);
