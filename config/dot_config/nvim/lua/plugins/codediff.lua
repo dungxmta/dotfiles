@@ -1,5 +1,5 @@
 -- Also used as git mergetool: ~/.config/zsh/script/git-mergetool-codediff.sh
--- Defaults already give side-by-side diffs, explorer auto-refresh and the bottom merge result pane.
+-- Defaults already give side-by-side diffs and explorer auto-refresh.
 -- Keymaps below are CodeDiff's full table (buffer-local in CodeDiff tabs, g? for help); "*" marks a change.
 
 -- Pick a branch, remote branch or tag (most recent first); <CR> with no match uses the typed text (sha, HEAD~3)
@@ -41,6 +41,23 @@ local function pick_two(sep)
       vim.cmd.CodeDiff({ args = sep and { a .. sep .. b } or { a, b } })
     end)
   end)
+end
+
+-- Merge view: move the result pane between bottom and center (three columns), like the plugin builds them.
+-- Flips the global option, so the choice also sticks for later merges. Uses CodeDiff internals (v4.0.6).
+local function toggle_merge_layout(tabpage)
+  local s = require("codediff.ui.lifecycle").get_session(tabpage)
+  local diff = require("codediff.config").options.diff
+  local center = diff.conflict_result_position ~= "center"
+  diff.conflict_result_position = center and "center" or "bottom"
+  if center then
+    vim.fn.win_splitmove(s.result_win, s.original_win, { vertical = true, rightbelow = true })
+  else
+    vim.fn.win_splitmove(s.result_win, s.modified_win, { rightbelow = true })
+    vim.fn.win_splitmove(s.original_win, s.modified_win, { vertical = true, rightbelow = false })
+  end
+  require("codediff.ui.layout").arrange(tabpage)
+  vim.cmd.syncbind()
 end
 
 return {
@@ -122,9 +139,28 @@ return {
         end,
       })
     end,
+    config = function(_, opts)
+      require("codediff").setup(opts)
+      -- tl in a merge view toggles the result pane position instead of refusing (plugin warns "conflict mode")
+      local view = require("codediff.ui.view")
+      local toggle_layout = view.toggle_layout
+      view.toggle_layout = function(tabpage)
+        tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+        local s = require("codediff.ui.lifecycle").get_session(tabpage)
+        if not (s and s.result_win and vim.api.nvim_win_is_valid(s.result_win)) then
+          return toggle_layout(tabpage)
+        end
+        local ok, err = pcall(toggle_merge_layout, tabpage)
+        if not ok then
+          vim.notify("CodeDiff merge layout toggle failed: " .. err, vim.log.levels.WARN)
+        end
+        return ok
+      end
+    end,
     opts = {
       diff = {
         compact = true, -- fold unchanged regions by default; tc toggles
+        conflict_result_position = "center", -- merge: incoming | result | current; tl moves result to the bottom
       },
       keymaps = {
         view = {
@@ -146,7 +182,7 @@ return {
           discard_hunk = "<leader>ghr", -- * <leader>hr
           hunk_textobject = "ih",
           align_move = "gm",
-          toggle_layout = "tl", -- * t (frees the t motion)
+          toggle_layout = "tl", -- * t (frees the t motion); in a merge view: result bottom <-> center (see config)
           toggle_compact = "tc", -- * gc (frees comment)
           show_help = "g?",
         },
