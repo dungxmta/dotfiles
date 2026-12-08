@@ -192,6 +192,8 @@ return {
             for lhs, rhs in pairs(maps) do
               lifecycle.set_buf_keymap(tabpage, buf, "n", lhs, rhs, { remap = true, nowait = true, desc = "= " .. rhs })
             end
+            -- A slow second key would time out into the change operator; plain c does nothing here (no nowait, so ct/co... still wait)
+            lifecycle.set_buf_keymap(tabpage, buf, "n", "c", "<Nop>", { desc = "Accept (c + key)" })
           end
         end
         lifecycle.end_keymap_scope(tabpage, "conflict-extra")
