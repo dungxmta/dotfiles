@@ -196,6 +196,42 @@ return {
         end
         lifecycle.end_keymap_scope(tabpage, "conflict-extra")
       end
+      -- g? help: list the pane-only extras (x/X, c*, c/C) beside the keys they repeat, when the current pane has them
+      local extras = { view = { next_hunk = "c", prev_hunk = "C" }, conflict = { next_conflict = "x", prev_conflict = "X" } }
+      for name, lhs in pairs(opts.keymaps.conflict) do
+        local suffix = lhs:match("^<leader>c(.+)")
+        if suffix then
+          extras.conflict[name] = "c" .. suffix
+        end
+      end
+      local help = require("codediff.ui.keymap_help")
+      local toggle_help = help.toggle
+      help.toggle = function(tabpage)
+        local resolve, lifecycle = require("codediff.keymap.resolve"), require("codediff.ui.lifecycle")
+        local key_list = require("codediff.keymap.normalize").key_list
+        local all_keymaps, owns_keymap = resolve.all_keymaps, lifecycle.owns_keymap
+        local bound = {}
+        resolve.all_keymaps = function()
+          local km = all_keymaps()
+          for scope, actions in pairs(extras) do
+            for name, key in pairs(actions) do
+              if km[scope] and km[scope][name] and vim.fn.maparg(key, "n", false, true).buffer == 1 then
+                bound[key] = true
+                km[scope][name] = vim.list_extend(vim.list_slice(key_list(km[scope][name])), { key })
+              end
+            end
+          end
+          return km
+        end
+        lifecycle.owns_keymap = function(tp, key, ...)
+          return bound[key] or owns_keymap(tp, key, ...)
+        end
+        local ok, err = pcall(toggle_help, tabpage)
+        resolve.all_keymaps, lifecycle.owns_keymap = all_keymaps, owns_keymap
+        if not ok then
+          error(err, 0)
+        end
+      end
     end,
     opts = {
       diff = {
