@@ -138,6 +138,18 @@ return {
           end
         end,
       })
+      -- Read-only diff panes (git revisions and the index; not the merge view's :2/:3): c/C = ]c/[c next/prev hunk
+      vim.api.nvim_create_autocmd("BufWinEnter", {
+        pattern = "codediff://*",
+        callback = function(ev)
+          if ev.file:match("///:[23]/") then
+            return
+          end
+          local opts = { buffer = ev.buf, remap = true, nowait = true }
+          vim.keymap.set("n", "c", "]c", vim.tbl_extend("force", opts, { desc = "Next hunk" }))
+          vim.keymap.set("n", "C", "[c", vim.tbl_extend("force", opts, { desc = "Prev hunk" }))
+        end,
+      })
     end,
     config = function(_, opts)
       require("codediff").setup(opts)
@@ -155,6 +167,34 @@ return {
           vim.notify("CodeDiff merge layout toggle failed: " .. err, vim.log.levels.WARN)
         end
         return ok
+      end
+      -- Merge view, incoming/current panes only (read-only): x/X = ]x/[x, c* = <leader>c* (ct, co, cb, cx, cT...)
+      local conflict = require("codediff.ui.conflict")
+      local setup_conflict_keymaps = conflict.setup_keymaps
+      conflict.setup_keymaps = function(tabpage)
+        setup_conflict_keymaps(tabpage)
+        local lifecycle = require("codediff.ui.lifecycle")
+        local s = lifecycle.get_session(tabpage)
+        if not s then
+          return
+        end
+        local keys = opts.keymaps.conflict
+        local maps = { x = keys.next_conflict, X = keys.prev_conflict }
+        for _, lhs in pairs(keys) do
+          local suffix = lhs:match("^<leader>c(.+)")
+          if suffix then
+            maps["c" .. suffix] = lhs
+          end
+        end
+        lifecycle.begin_keymap_scope(tabpage, "conflict-extra")
+        for _, buf in ipairs({ s.original_bufnr, s.modified_bufnr }) do
+          if buf and vim.api.nvim_buf_is_valid(buf) then
+            for lhs, rhs in pairs(maps) do
+              lifecycle.set_buf_keymap(tabpage, buf, "n", lhs, rhs, { remap = true, nowait = true, desc = "= " .. rhs })
+            end
+          end
+        end
+        lifecycle.end_keymap_scope(tabpage, "conflict-extra")
       end
     end,
     opts = {
