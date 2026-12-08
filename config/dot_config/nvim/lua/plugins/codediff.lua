@@ -192,8 +192,15 @@ return {
             for lhs, rhs in pairs(maps) do
               lifecycle.set_buf_keymap(tabpage, buf, "n", lhs, rhs, { remap = true, nowait = true, desc = "= " .. rhs })
             end
-            -- A slow second key would time out into the change operator; plain c does nothing here (no nowait, so ct/co... still wait)
-            lifecycle.set_buf_keymap(tabpage, buf, "n", "c", "<Nop>", { desc = "Accept (c + key)" })
+            -- c waits for its second key with no timeout (a slow cT would otherwise time out into change); other keys cancel.
+            -- The ct/co... maps above stay for g? help.
+            lifecycle.set_buf_keymap(tabpage, buf, "n", "c", function()
+              local ok, key = pcall(vim.fn.getcharstr)
+              local rhs = ok and maps["c" .. key]
+              if rhs then
+                vim.api.nvim_feedkeys(vim.keycode(rhs), "m", false)
+              end
+            end, { nowait = true, desc = "Accept (c + key)" })
           end
         end
         lifecycle.end_keymap_scope(tabpage, "conflict-extra")
