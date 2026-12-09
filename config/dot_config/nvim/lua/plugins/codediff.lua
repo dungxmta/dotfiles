@@ -168,18 +168,32 @@ return {
         end
         return ok
       end
-      -- Merge conflict gutter: heavy box glyphs instead of the plugin's hardcoded ╭─ │ ╰─ and "[" (one line)
-      local gutter = require("codediff.ui.conflict.gutter.compute")
-      local compute_markers = gutter.compute_markers
+      -- Merge conflict gutter: heavy box glyphs instead of the plugin's hardcoded ╭─ │ ╰─ and "[" (one line);
+      -- a one-line block shows ✔ once accepted (that side) or resolved (result pane)
       local glyphs = { ["╭─"] = "┏", ["│ "] = "┃ ", ["╰─"] = "┗", ["["] = "✖" }
-      gutter.compute_markers = function(positions)
-        local markers = compute_markers(positions)
-        for _, line_markers in pairs(markers) do
-          for offset, text in pairs(line_markers) do
-            line_markers[offset] = glyphs[text] or text
+      local done = { CodeDiffConflictSignAccepted = true, CodeDiffConflictSignResolved = true }
+      local function restyle(projections)
+        for _, p in ipairs(projections or {}) do
+          if not p.restyled then
+            p.restyled = true
+            for _, line_markers in pairs(p.markers or {}) do
+              for offset, text in pairs(line_markers) do
+                line_markers[offset] = text == "[" and done[p.highlight] and "✔" or glyphs[text] or text
+              end
+            end
           end
         end
-        return markers
+      end
+      local signcolumn = require("codediff.ui.conflict.gutter.signcolumn")
+      local statuscolumn = require("codediff.ui.conflict.gutter.statuscolumn")
+      local render, update = signcolumn.render, statuscolumn.update
+      signcolumn.render = function(bufnr, projections, ns)
+        restyle(projections)
+        return render(bufnr, projections, ns)
+      end
+      statuscolumn.update = function(win, projections, counts)
+        restyle(projections)
+        return update(win, projections, counts)
       end
       -- Merge view, incoming/current panes only (read-only): x/X = ]x/[x, c* = <leader>c* (ct, co, cb, cx, cT...)
       local conflict = require("codediff.ui.conflict")
