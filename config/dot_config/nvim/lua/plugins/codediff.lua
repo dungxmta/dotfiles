@@ -171,7 +171,7 @@ return {
       -- Merge conflict gutter: heavy box glyphs instead of the plugin's hardcoded ╭─ │ ╰─ and "[" (one line)
       local gutter = require("codediff.ui.conflict.gutter.compute")
       local compute_markers = gutter.compute_markers
-      local glyphs = { ["╭─"] = "┏━", ["│ "] = "┃ ", ["╰─"] = "┗━", ["["] = "┃" }
+      local glyphs = { ["╭─"] = "┏", ["│ "] = "┃ ", ["╰─"] = "┗", ["["] = "✖" }
       gutter.compute_markers = function(positions)
         local markers = compute_markers(positions)
         for _, line_markers in pairs(markers) do
