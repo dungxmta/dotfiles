@@ -169,16 +169,27 @@ return {
         return ok
       end
       -- Merge conflict gutter: heavy box glyphs instead of the plugin's hardcoded ╭─ │ ╰─ and "[" (one line);
-      -- a one-line block shows ✔ once accepted (that side) or resolved (result pane)
+      -- once decided, the middle line (middle two when the block height is even) shows ✔ accepted/resolved or ✖ rejected
       local glyphs = { ["╭─"] = "┏", ["│ "] = "┃ ", ["╰─"] = "┗", ["["] = "✖" }
-      local done = { CodeDiffConflictSignAccepted = true, CodeDiffConflictSignResolved = true }
+      local icons = { CodeDiffConflictSignAccepted = "✔", CodeDiffConflictSignResolved = "✔", CodeDiffConflictSignRejected = "✖" }
       local function restyle(projections)
         for _, p in ipairs(projections or {}) do
           if not p.restyled then
             p.restyled = true
-            for _, line_markers in pairs(p.markers or {}) do
+            local all = {}
+            for line, line_markers in pairs(p.markers or {}) do
               for offset, text in pairs(line_markers) do
-                line_markers[offset] = text == "[" and done[p.highlight] and "✔" or glyphs[text] or text
+                all[#all + 1] = { line, offset }
+                line_markers[offset] = glyphs[text] or text
+              end
+            end
+            local icon = icons[p.highlight]
+            if icon then
+              table.sort(all, function(a, b)
+                return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2])
+              end)
+              for i = math.floor((#all + 1) / 2), math.ceil((#all + 1) / 2) do
+                p.markers[all[i][1]][all[i][2]] = icon
               end
             end
           end
