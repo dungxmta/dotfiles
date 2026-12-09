@@ -168,6 +168,19 @@ return {
         end
         return ok
       end
+      -- Merge conflict gutter: heavy box glyphs instead of the plugin's hardcoded ╭─ │ ╰─ and "[" (one line)
+      local gutter = require("codediff.ui.conflict.gutter.compute")
+      local compute_markers = gutter.compute_markers
+      local glyphs = { ["╭─"] = "┏━", ["│ "] = "┃ ", ["╰─"] = "┗━", ["["] = "┃" }
+      gutter.compute_markers = function(positions)
+        local markers = compute_markers(positions)
+        for _, line_markers in pairs(markers) do
+          for offset, text in pairs(line_markers) do
+            line_markers[offset] = glyphs[text] or text
+          end
+        end
+        return markers
+      end
       -- Merge view, incoming/current panes only (read-only): x/X = ]x/[x, c* = <leader>c* (ct, co, cb, cx, cT...)
       local conflict = require("codediff.ui.conflict")
       local setup_conflict_keymaps = conflict.setup_keymaps
@@ -243,6 +256,12 @@ return {
       end
     end,
     opts = {
+      highlights = {
+        conflict_sign = "#ffb020", -- unresolved
+        conflict_sign_resolved = "#8792a2",
+        conflict_sign_accepted = "#39d98a",
+        conflict_sign_rejected = "#ff5c75",
+      },
       diff = {
         compact = true, -- fold unchanged regions by default; tc toggles
         conflict_result_position = "center", -- merge: incoming | result | current; tl moves result to the bottom
