@@ -2,6 +2,9 @@
 {{- $pinned := "    UserKnownHostsFile ~/.ssh/known_hosts.d/vcs\n    StrictHostKeyChecking yes" -}}
 {{- if $mac -}}
 Include ~/.lima/*/ssh.config
+# Colima writes ssh_config to ~/.config/colima when that exists, else ~/.colima; the
+# absolute path is the exact line Colima adds itself
+Include {{ .chezmoi.homeDir }}/.config/colima/ssh_config
 Include ~/.colima/ssh_config
 {{- else -}}
 # Per account, ~/.ssh/dotgit/<alias>.conf (dot git; hardware auth key, connection reuse)
