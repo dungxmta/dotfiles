@@ -491,10 +491,12 @@ choose_auth() {
 }
 
 # For a hardware auth key: does each use prompt (Touch ID / touch)? Then reuse connections.
+# The Touch ID answer defaults to the account's current setting (no when unset).
 ask_reuse() {
-  local t=false mins
+  local t=false mins d=no
+  [[ "$(state_get "$1" touch)" == true ]] && d=yes
   case "$2" in
-    secretive) confirm "Does the secret require Touch ID (Require Authentication)?" no && t=true ;;
+    secretive) confirm "Does the secret require Touch ID (Require Authentication)?" "$d" && t=true ;;
     yubikey) t=true ;; # a touch per connection
   esac
   state_set "$1" touch "$t"
@@ -1040,7 +1042,12 @@ renew_account() {
   fi
 
   ad="" sd=""
-  if [[ "$what" != sign ]]; then expiry_days "$acct" authDays "Auth" || return 1; ad="$kd"; fi
+  if [[ "$what" != sign ]]; then
+    expiry_days "$acct" authDays "Auth" || return 1
+    ad="$kd"
+    # a new secret may differ (Notify vs Require Authentication): ask again
+    [[ "$am" == key ]] || ask_reuse "$acct" "$am"
+  fi
   if [[ "$what" != auth ]]; then expiry_days "$acct" signDays "Signing" || return 1; sd="$kd"; fi
   echo "Plan:"
   if [[ "$what" != sign ]]; then
