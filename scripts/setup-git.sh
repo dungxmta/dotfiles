@@ -302,10 +302,10 @@ new_secretive() {
   read -r -p "Press Enter when the public key is on the clipboard... " _ </dev/tty || return 1
   tmp="$(mktemp)"
   printf '%s\n' "$(pbpaste)" >"$tmp"
-  if [[ "$(grep -c '' "$tmp")" != 1 || "$(cut -d' ' -f1 "$tmp")" != ecdsa-sha2-nistp256 ]] ||
+  if [[ "$(grep -c '' "$tmp")" != 1 || ! " ecdsa-sha2-nistp256 ecdsa-sha2-nistp384 " == *" $(cut -d' ' -f1 "$tmp") "* ]] ||
     ! fp="$(ssh-keygen -lf "$tmp" 2>/dev/null)"; then
     rm -f "$tmp"
-    echo "error: the clipboard doesn't hold one Secretive public key (ecdsa-sha2-nistp256)" >&2
+    echo "error: the clipboard doesn't hold one Secretive public key (ecdsa-sha2-nistp256 or nistp384)" >&2
     return 1
   fi
   # One key per account per purpose: a key already used here (e.g. the auth key still on
