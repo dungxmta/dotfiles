@@ -26,6 +26,7 @@ _dot_git() {
     'renew:new auth and/or signing key'
     'sign:signing method for an account'
     'ssh:keys in use and old keys (clean: tidy / delete)'
+    'update:settings: reuse (Touch ID per … min), expiry days, hardware-only'
     'status:full read-only check'
   )
   methods=(
@@ -40,7 +41,7 @@ _dot_git() {
   fi
   case $words[2] in
     setup) _dot_accounts_or_hint ;;
-    renew) (( CURRENT == 3 )) && _dot_accounts_or_hint ;;
+    renew | update) (( CURRENT == 3 )) && _dot_accounts_or_hint ;;
     sign)
       case $CURRENT in
         3) _dot_accounts_or_hint ;;

@@ -7,6 +7,7 @@
 #        dot git renew [account]      new key: 1) auth  2) signing  3) both
 #        dot git sign [account] [1-4|secretive|yubikey|key|none]
 #        dot git ssh [clean]          keys in use, old keys (~/.ssh/old/), loose files; clean up
+#        dot git update [account]     settings: reuse (Touch ID per … min), expiry days, hardware
 #   account  github | gitlab | work (Linux: github work); omitted = asked
 #   Every choice is a numbered menu. Asked once per account and remembered: hardware-only
 #   (Secretive / YubiKey keys only, never exportable files) and key expiry days.
@@ -57,13 +58,13 @@ else
   SECRETIVE_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/secretive.sock" # vm up --agent
 fi
 
-usage() { sed -n '4,12p' "$0"; }
+usage() { sed -n '4,13p' "$0"; }
 
-# cmd: menu | status | setup | renew | sign. Flags are the old shortcuts.
+# cmd: menu | status | setup | renew | sign | ssh | update. Flags are the old shortcuts.
 cmd=menu new=false pin=false days="" args="" method=""
 case "${1:-}" in
   "") ;;
-  status | setup | renew | sign | ssh) cmd="$1"; shift ;;
+  status | setup | renew | sign | ssh | update) cmd="$1"; shift ;;
   -h | --help | help) usage; exit 0 ;;
   *) cmd=setup ;; # old form: dot git <account>... [--new] [--test]
 esac
@@ -493,7 +494,7 @@ choose_auth() {
 # For a hardware auth key: does each use prompt (Touch ID / touch)? Then reuse connections.
 # The Touch ID answer defaults to the account's current setting (no when unset).
 ask_reuse() {
-  local t=false mins d=no
+  local t=false mins d=no now
   [[ "$(state_get "$1" touch)" == true ]] && d=yes
   case "$2" in
     secretive) confirm "Does the secret require Touch ID (Require Authentication)?" "$d" && t=true ;;
@@ -504,7 +505,8 @@ ask_reuse() {
     state_set "$1" reuse 0
     return 0
   fi
-  read -r -p "? Reuse a connection so the prompt comes once per … minutes (0 = every connection, Enter = 30): " mins </dev/tty || mins=""
+  now="$(state_get "$1" reuse)"
+  read -r -p "? Reuse a connection so the prompt comes once per … minutes (${now:+now: $now, }0 = every connection, Enter = 30): " mins </dev/tty || mins=""
   [[ "$mins" =~ ^[0-9]+$ ]] || mins=30
   state_set "$1" reuse "$mins"
 }
@@ -539,6 +541,79 @@ write_auth_conf() {
 }
 
 master_open() { ssh -O check "$1" >/dev/null 2>&1; }
+
+# Reuse for account $1: ask Touch ID + minutes, rewrite the conf, end the open connection
+# (it keeps its old ControlPersist).
+update_reuse() {
+  local am
+  am="$(auth_method "$1")"
+  ask_reuse "$1" "$am" || return 1
+  write_auth_conf "$1" "$am"
+  close_master "$1"
+}
+
+# Days for account $1, setting $2 (authDays | signDays), named $3: Enter keeps the value.
+update_days() {
+  local now d
+  now="$(state_get "$1" "$2")"
+  read -r -p "? $3 key expiry on the server, days (now: ${now:-none}, 0 = none, Enter = keep): " d </dev/tty || return 1
+  [[ -n "$d" ]] || return 0
+  [[ "$d" =~ ^[0-9]+$ ]] || { echo "error: not a number: $d" >&2; return 1; }
+  state_set "$1" "$2" "$d"
+  echo "  the next renew uses it; keys already uploaded keep their expiry on the server"
+}
+
+# Hardware-only for account $1, the current answer as the default.
+update_hardware() {
+  local d=no
+  hardware_only "$1" && d=yes
+  if confirm "Keys for $1: hardware only (Secretive / YubiKey, never exportable files)?" "$d"; then
+    state_set "$1" hardware true
+    if [[ "$(auth_method "$1")" == key || "$(current_method "$1")" == key ]]; then
+      echo "  $1 still uses a key file: dot git setup $1 switches it"
+    fi
+  else
+    state_set "$1" hardware false
+  fi
+}
+
+days_text() { case "$1" in "" | 0) echo none ;; *) echo "$1 days" ;; esac; }
+
+# `dot git update`: the remembered settings of account $1, one at a time until q.
+update_account() {
+  local acct=$1 am r a hw
+  while :; do
+    am="$(auth_method "$acct")"
+    r="$(state_get "$acct" reuse)"
+    if [[ "$am" == key ]]; then
+      r="n/a (key file, no prompt per use)"
+    elif [[ -z "$r" || "$r" == 0 ]]; then
+      r="off (every connection asks)"
+    else
+      r="$r minutes (one prompt per … idle)"
+    fi
+    hw=no
+    hardware_only "$acct" && hw=yes
+    echo "Update $acct:"
+    echo "  1) reuse           $r"
+    echo "  2) auth expiry     $(days_text "$(state_get "$acct" authDays)")"
+    echo "  3) signing expiry  $(days_text "$(state_get "$acct" signDays)")"
+    echo "  4) hardware-only   $hw"
+    read -r -p "? Choose 1-4 (q = done): " a </dev/tty || return 0
+    case "$a" in
+      1)
+        if [[ "$am" == key ]]; then echo "  auth is a key file: nothing to reuse"; continue; fi
+        update_reuse "$acct" || return 1
+        ;;
+      2) update_days "$acct" authDays "Auth" || true ;; # a typo: back to the menu
+      3) update_days "$acct" signDays "Signing" || true ;;
+      4) update_hardware "$acct" ;;
+      q | "") return 0 ;;
+      *) continue ;;
+    esac
+    echo
+  done
+}
 
 close_master() {
   if master_open "$1"; then
@@ -1574,7 +1649,7 @@ close_connections() {
 }
 
 menu() {
-  local a reuse files max=4
+  local a reuse files max=5
   reuse="$(reuse_accounts)"
   loose_files
   files="$loose$(old_folders)"
@@ -1584,13 +1659,14 @@ menu() {
   echo "  2) change signing      method for an account"
   echo "  3) renew               new auth and/or signing key"
   echo "  4) details             full read-only check"
+  echo "  5) update settings     reuse (Touch ID per … min), expiry days, hardware-only"
   if [[ -n "$reuse" ]]; then
-    echo "  5) close connections   end reused ssh connections (next push asks again)"
-    max=5
+    echo "  6) close connections   end reused ssh connections (next push asks again)"
+    max=6
   fi
   if [[ -n "$files" ]]; then
-    echo "  6) ssh files           old and loose keys in ~/.ssh: list, tidy, delete"
-    max=6
+    echo "  7) ssh files           old and loose keys in ~/.ssh: list, tidy, delete"
+    max=7
   fi
   echo "  q) quit"
   while :; do
@@ -1600,8 +1676,9 @@ menu() {
       2) pick_account || return 0; method=""; sign_account "$acct"; return ;;
       3) pick_account || return 0; renew_account "$acct"; return ;;
       4) details; return ;;
-      5) [[ -n "$reuse" ]] || continue; close_connections; return ;;
-      6) [[ -n "$files" ]] || continue; ssh_clean; return ;;
+      5) pick_account || return 0; update_account "$acct"; return ;;
+      6) [[ -n "$reuse" ]] || continue; close_connections; return ;;
+      7) [[ -n "$files" ]] || continue; ssh_clean; return ;;
       q) return 0 ;;
     esac
   done
@@ -1631,6 +1708,10 @@ case "$cmd" in
   renew)
     if [[ $# -eq 0 ]]; then pick_account || exit 0; set -- "$acct"; fi
     for a in "$@"; do renew_account "$a"; done
+    ;;
+  update)
+    if [[ $# -eq 0 ]]; then pick_account || exit 0; set -- "$acct"; fi
+    for a in "$@"; do update_account "$a"; done
     ;;
   sign)
     if [[ $# -eq 0 ]]; then pick_account || exit 0; set -- "$acct"; fi

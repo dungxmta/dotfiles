@@ -142,6 +142,7 @@ usage: dot <command>
   git          git accounts: status, then a menu (set up, signing, renew)
   git status   read-only check: ssh, signing keys, this repo's commits
   git ssh      keys in use and old keys; git ssh clean to tidy / delete
+  git update   account settings: reuse (Touch ID per … min), expiry days, hardware-only
   lock         record the installed nvim plugin versions in the repo's lazy-lock.json
                (Lazy! install + chezmoi re-add), show the diff; commit it yourself
   lock restore apply the repo's lazy-lock.json and check those versions out (Lazy! restore)
